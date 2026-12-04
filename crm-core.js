@@ -1,5 +1,5 @@
 /* =====================================================================
- * Gapsy CRM · crm-core.js v0.29.1
+ * Gapsy CRM · crm-core.js v0.32.0
  * Репо: GapsyStudio/gapsy-crm (приватне, вихідний код) → роздається з публічного GapsyStudio/gapsy-crm-dist через jsDelivr (файли в корені, модулі в modules/).
  * Конфіг: window.CRM_CONFIG у Site Settings → Head (там же CSS станів і теми).
  *
@@ -174,6 +174,35 @@
   CRM.date = (iso, opts = { day: 'numeric', month: 'long', year: 'numeric' }) =>
     iso ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00:00` : iso).toLocaleDateString('en-US', opts) : '—';
   CRM.name = (p) => (p && (p.full_name || p.email)) || '—';
+
+  // v0.32: порожній документ — назва за замовчуванням і жодного тексту (кнопки «+ Document» / «+ Page» створюють запис одразу)
+  const BLANK_DOC_TITLES = ['', 'new page', 'нова сторінка', 'untitled'];
+  CRM.isBlankDoc = (d) => {
+    if (!d || d.icon) return false;
+    if (!BLANK_DOC_TITLES.includes(String(d.title || '').trim().toLowerCase())) return false;
+    const blocks = d.content?.blocks || [];
+    return blocks.every((b) => b.type === 'paragraph' && !String(b.data?.text || '').replace(/<[^>]*>|&nbsp;/g, '').trim());
+  };
+  /** Прибирає СВОЇ порожні документи, старші за 10 хв і без вкладених (лишились після закритої вкладки чи збою). Повертає id видалених. */
+  CRM.sweepBlankDocs = async () => {
+    const me = CRM.user?.id;
+    if (!me) return [];
+    try {
+      const old = new Date(Date.now() - 10 * 60e3).toISOString();
+      const { data, error } = await CRM.sb.from('docs').select('id, title, icon, content')
+        .in('title', ['New page', 'Нова сторінка', 'Untitled']).lt('updated_at', old)
+        .or(`owner_id.eq.${me},updated_by.eq.${me}`);
+      if (error) return [];
+      const ids = (data || []).filter(CRM.isBlankDoc).map((d) => d.id);
+      if (!ids.length) return [];
+      const { data: kids } = await CRM.sb.from('docs').select('parent_id').in('parent_id', ids);
+      const busy = new Set((kids || []).map((k) => k.parent_id));
+      const del = ids.filter((x) => !busy.has(x));
+      if (!del.length) return [];
+      const { data: gone } = await CRM.sb.from('docs').delete().in('id', del).select('id');
+      return (gone || []).map((g) => g.id);
+    } catch (e) { console.error(e); return []; }
+  };
 
   // ---------- правки: статус, пріоритет, дедлайн (v0.4) ----------
   CRM.FEEDBACK_STATUS = { new: ['New', 'is-blue'], in_progress: ['In progress', 'is-yellow'], resolved: ['Closed', 'is-green'] };

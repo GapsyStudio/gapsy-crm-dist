@@ -24,8 +24,10 @@ CRM.module('projects', (root, { sb, render, onSubmit, modal, toast, badge, can, 
     const [pr, fr] = await Promise.all([
       sb.from('projects').select('id, name, client, status, staging_url, figma_url, feedback(count)').order('name'),
       can('sales') ? { data: [] } : sb.from('feedback')
-        .select('id, title, status, priority, due_date, created_at, project_id, assignee:profiles!feedback_assignee_id_fkey(full_name, email)')
-        .neq('status', 'resolved').limit(500),
+        .select('id, title, status, priority, due_date, created_at, project_id, assignee:profiles!feedback_assignee_id_fkey(full_name, email), marks:feedback_marks(done)')
+        .neq('status', 'resolved').limit(500)
+        // v0.32: піни для прогресу; якщо вкладений запит не пройде — без них
+        .then((r) => (r.error ? sb.from('feedback').select('id, title, status, priority, due_date, created_at, project_id, assignee:profiles!feedback_assignee_id_fkey(full_name, email)').neq('status', 'resolved').limit(500) : r)),
     ]);
     if (pr.error) return CRM.fail(pr.error);
     if (fr.error) console.error(fr.error);
@@ -79,6 +81,13 @@ CRM.module('projects', (root, { sb, render, onSubmit, modal, toast, badge, can, 
           a.href = `/feedback-item?id=${f.id}`;
           ['status', 'priority', 'due'].forEach((k) => { const b = h('span', 'badge'); b.dataset.field = k; a.append(b); });
           a.insertBefore(h('span', 'list_title', f.title), a.children[1]);
+          // v0.32: прогрес пінів; усі Done — зелена позначка, щоб PM бачив: правку можна закривати
+          const pins = f.marks || [];
+          if (pins.length) {
+            const d = pins.filter((m) => m.done).length;
+            const pm = h('span', `list_meta po_pins${d === pins.length ? ' is-done' : ''}`, d === pins.length ? `✓ All ${pins.length} pins done` : `${d}/${pins.length} pins`);
+            a.append(pm);
+          }
           a.append(h('span', 'list_meta', f.assignee ? CRM.name(f.assignee) : 'Unassigned'));
           CRM.feedbackBadges(a, f);
           list.append(a);

@@ -1,0 +1,24 @@
+/* 25. v0.32 Прогрес пінів правки, «Close feedback?», позначка в «Огляді проєктів».
+   Підключається з Head окремим <link> (Head близько до ліміту 50 000). Елементи створюють feedback-item.js і projects.js. */
+
+/* Смуга прогресу під перемикачем статусу (і в бічній панелі рев'ю) */
+.fi_done { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin-top: 0.75rem; padding: 0.625rem 0.875rem; border-radius: 0.5rem; background: var(--background--subtle, #f4f4f4); font-size: 0.8125rem; line-height: 1.4; }
+.fi_done[hidden] { display: none; }
+.fi_done-meter { position: relative; flex: 0 0 4.5rem; height: 0.375rem; border-radius: 999px; background: var(--border--default, #e2e2e2); overflow: hidden; }
+.fi_done-meter::after { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--p, 0%); border-radius: inherit; background: var(--tag--green-text, #2f8a57); }
+.fi_done-text { flex: 1 1 12rem; min-width: 0; color: var(--text--secondary, #797979); }
+.fi_done.is-ready { background: var(--tag--green-bg, #e3f4ea); }
+.fi_done.is-ready .fi_done-text { color: var(--text--primary, #1f1f1f); font-weight: 500; }
+.fi_done.is-warn { background: var(--tag--yellow-bg, #fdf3d8); }
+.fi_done.is-warn .fi_done-text { color: var(--text--primary, #1f1f1f); }
+.fi_done .button { flex: none; margin: 0 !important; }
+.fi_done .button.is-text { background-color: transparent; }
+.rv_side .fi_done { margin-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .fi_done-meter::after { transition: width 0.25s ease; }
+}
+
+/* «Огляд проєктів»: прогрес пінів у рядку правки */
+.po_row > .po_pins { flex: none; font-variant-numeric: tabular-nums; }
+.po_row > .po_pins.is-done { color: var(--tag--green-text, #2f8a57); font-weight: 500; }
+@media (max-width: 479px) { .po_row > .po_pins { order: 3; } }

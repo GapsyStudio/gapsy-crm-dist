@@ -14,6 +14,8 @@ CRM.module('docs', async (root, { sb, user, render, onSubmit, action, toast, tim
   const title = root.querySelector('[data-docs-recent-title]');
   const input = root.querySelector('[data-docs-search]');
 
+  // v0.32: спершу прибираємо свої порожні «New page» (лишились після закритої вкладки)
+  await CRM.sweepBlankDocs?.();
   // v0.28 (пін 17): приватні документи (is_private, owner_id — міграція 029). Чужих RLS не віддає взагалі.
   let { data: rows, error } = await sb.from('docs').select('id, parent_id, title, icon, sort, updated_at, notion_id, is_private, owner_id').order('sort');
   if (error && /is_private|owner_id/.test(error.message)) ({ data: rows, error } = await sb.from('docs').select('id, parent_id, title, icon, sort, updated_at, notion_id').order('sort'));

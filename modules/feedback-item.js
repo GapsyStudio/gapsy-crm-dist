@@ -103,17 +103,82 @@ CRM.module('feedback-item', async (root, { sb, user, render, onSubmit, modal, to
     o.setAttribute('aria-pressed', o.dataset.status === s);
   });
   markStatus(f.status);
-  root.querySelectorAll('[data-status-switch] [data-status]').forEach((o) => o.addEventListener('click', async (e) => {
-    e.preventDefault();
-    const s = o.dataset.status;
+  async function setStatus(s, label) {
     if (s === f.status) return;
     markStatus(s);
     const { error: err } = await sb.from('feedback').update({ status: s }).eq('id', id);
     if (err) { markStatus(f.status); return CRM.fail(err); }
     f.status = s;
     drawBadges();
-    toast(`Status: ${FEEDBACK_STATUS[s]?.[0] || o.textContent.trim()}`);
+    drawDone();
+    toast(`Status: ${FEEDBACK_STATUS[s]?.[0] || label || s}`);
+  }
+  root.querySelectorAll('[data-status-switch] [data-status]').forEach((o) => o.addEventListener('click', (e) => {
+    e.preventDefault();
+    setStatus(o.dataset.status, o.textContent.trim());
   }));
+
+  // ---------- v0.32: прогрес пінів і підказка закрити / знову відкрити правку ----------
+  // Статус правки не змінюється сам: коли всі піни Done — пропонуємо закрити; коли закрита, а пін відкрили — пропонуємо відкрити.
+  const doneBars = [];
+  let doneLater = false;
+  function makeDoneBar() {
+    const el = document.createElement('div');
+    el.className = 'fi_done';
+    el.setAttribute('role', 'status');
+    el.hidden = true;
+    doneBars.push(el); // малюється з drawMarkList, коли піни завантажились
+    return el;
+  }
+  function drawDone() {
+    const total = marks.length;
+    const done = marks.filter((m) => m.done).length;
+    const all = total > 0 && done === total;
+    // панель рев’ю будується щоразу заново — старі (вже відʼєднані) прибираємо зі списку
+    for (let i = doneBars.length - 1; i >= 0; i--) {
+      if (doneBars[i].isConnected) doneBars[i].dataset.on = '1';
+      else if (doneBars[i].dataset.on) doneBars.splice(i, 1);
+    }
+    doneBars.forEach((bar) => {
+      bar.replaceChildren();
+      bar.hidden = !total;
+      if (!total) return;
+      let text = `Pins: ${done} of ${total} done`;
+      let acts = [];
+      let kind = '';
+      if (all && f.status !== 'resolved' && !doneLater) {
+        kind = 'is-ready'; text = total === 1 ? 'The pin is done. Close the feedback?' : `All ${total} pins are done. Close the feedback?`;
+        acts = [['Close feedback', 'close', 'button is-small'], ['Not yet', 'later', 'button is-text is-small']];
+      } else if (!all && f.status === 'resolved') {
+        kind = 'is-warn'; text = `The feedback is closed, but ${total - done} of ${total} pins are open.`;
+        acts = [['Reopen', 'reopen', 'button is-small']];
+      }
+      bar.className = `fi_done${kind ? ` ${kind}` : ''}`;
+      const meter = document.createElement('span');
+      meter.className = 'fi_done-meter';
+      meter.setAttribute('aria-hidden', 'true');
+      meter.style.setProperty('--p', `${Math.round((done / total) * 100)}%`);
+      const t = document.createElement('span');
+      t.className = 'fi_done-text';
+      t.textContent = text;
+      bar.append(meter, t);
+      acts.forEach(([label, a, cls]) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = cls; b.textContent = label; b.dataset.fiDone = a;
+        bar.append(b);
+      });
+    });
+  }
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fi-done]');
+    if (!b) return;
+    const a = b.dataset.fiDone;
+    if (a === 'close') setStatus('resolved', 'Closed');
+    else if (a === 'reopen') { doneLater = false; setStatus('in_progress', 'In progress'); }
+    else if (a === 'later') { doneLater = true; drawDone(); }
+  });
+  const switchEl = root.querySelector('[data-status-switch]');
+  if (switchEl) switchEl.after(makeDoneBar());
 
   // ---------- скріни ----------
   const { data: files } = await sb.from('feedback_files').select('id, path, created_by').eq('feedback_id', id).order('created_at');
@@ -348,6 +413,7 @@ CRM.module('feedback-item', async (root, { sb, user, render, onSubmit, modal, to
   }
 
   function drawMarkList() {
+    drawDone();
     render('marks', marks.map((m) => ({
       ...m,
       author: name(m.author),
@@ -630,7 +696,7 @@ CRM.module('feedback-item', async (root, { sb, user, render, onSubmit, modal, to
       pinForm.querySelector('.rv_form-actions').before(picker.el);
       const list = mk('div', 'rv_list');
       const other = mk('div', 'rv_other');
-      side.append(top, bar, nav, status, pinForm, list, other);
+      side.append(top, bar, nav, status, makeDoneBar(), pinForm, list, other); // v0.32: прогрес пінів і «Close feedback?» і в рев’ю
       const stage = mk('div', 'rv_stage');
       const scaleBox = mk('div', 'rv_scale');
       const frame = mk('iframe', 'rv_frame');
@@ -901,6 +967,7 @@ CRM.module('feedback-item', async (root, { sb, user, render, onSubmit, modal, to
       curPath = fm ? pinPath(fm) : null;
       lastFocus = document.activeElement;
       ui = build();
+      drawDone();
       document.documentElement.classList.add('crm-modal-open', 'crm-review-open');
       ui.wrap.addEventListener('click', onUiClick);
       ui.pinForm.addEventListener('submit', savePin);

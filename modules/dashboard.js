@@ -181,7 +181,27 @@ CRM.module('dashboard', (root, { sb, user, render, onSubmit, modal, toast, badge
       ? sb.from('leave_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending').neq('user_id', user.id).then(({ count }) => {
         put('leave', count ? [{ kind: ['Leave', 'is-green'], title: `Leave requests: ${count}`, meta: '', href: '/leave#approvals', sort: 1 }] : []);
       }) : null;
-    await Promise.all([fb, ho, st, rv, lv]);
+    // v0.32: PM/admin бачать, хто чекає на роль і на доступ (дзвіночок вимкнено — інакше людина й запит висять)
+    const mgr = can('admin,pm');
+    const rl = mgr
+      ? sb.from('profiles').select('id, full_name, email', { count: 'exact' }).eq('role', 'pending').order('created_at').limit(3)
+        .then(({ data, count, error }) => {
+          if (error) return console.error(error);
+          const n = count ?? data.length;
+          put('roles', n ? [{
+            kind: ['Team', 'is-yellow'],
+            title: n === 1 ? `Waiting for a role: ${name(data[0])}` : `${n} people waiting for a role`,
+            meta: n > 1 ? data.map(name).join(', ') + (n > data.length ? '…' : '') : 'Assign it in Admin',
+            href: '/admin', sort: -1,
+          }] : []);
+        }) : null;
+    const ar = mgr
+      ? sb.from('access_requests').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+        .then(({ count, error }) => {
+          if (error) return console.error(error);
+          put('access', count ? [{ kind: ['Access', 'is-yellow'], title: `Access requests: ${count}`, meta: 'Waiting for approval', href: '/access#requests', sort: -1 }] : []);
+        }) : null;
+    await Promise.all([fb, ho, st, rv, lv, rl, ar]);
   }
 
   // ---------- Мої проєкти ----------
@@ -377,11 +397,13 @@ CRM.module('dashboard', (root, { sb, user, render, onSubmit, modal, toast, badge
   }
 
   // Нещодавно змінені документи бази знань
-  sb.from('docs').select('id, title, icon, updated_at, notion_id').order('updated_at', { ascending: false }).limit(9)
+  // v0.32: спершу прибираємо свої порожні документи; поле дати в шаблоні — updated (раніше передавали meta, і лишалось «yesterday»)
+  (CRM.sweepBlankDocs ? CRM.sweepBlankDocs() : Promise.resolve())
+    .then(() => sb.from('docs').select('id, title, icon, updated_at, notion_id').order('updated_at', { ascending: false }).limit(9))
     .then(({ data, error }) => {
       if (error) return console.error(error);
       data = data.filter((d) => !String(d.notion_id || '').startsWith('group:')).slice(0, 5); // групи — не документи
-      render('recent-docs', data.map((d) => ({ ...d, icon: d.icon || '', meta: time(d.updated_at) })),
+      render('recent-docs', data.map((d) => ({ ...d, icon: d.icon || '', updated: time(d.updated_at), meta: time(d.updated_at) })),
         (el, d) => { el.href = `/doc?id=${d.id}`; });
     });
 

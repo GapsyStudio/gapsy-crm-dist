@@ -28,7 +28,7 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
     root.querySelector('article')?.querySelectorAll(':scope > :not([data-doc-notfound])').forEach((el) => { el.hidden = true; });
     show($('[data-doc-notfound]'), true);
   };
-  if (!id) return notFound();
+  if (!id) return location.replace('/docs'); // v0.32: без id — до Бази знань, а не порожня заглушка
 
   const [{ data: all, error: e1 }, { data: doc, error: e2 }] = await Promise.all([
     // v0.27: roles — якщо міграція 028 ще не запущена, читаємо без колонки
@@ -521,7 +521,33 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
   setMode(false);
   iconEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); iconEl.blur(); } });
   iconEl?.addEventListener('blur', () => { if (iconEl.isContentEditable) iconEl.textContent = firstEmoji(iconEl.textContent) || ''; });
-  const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+  // v0.32: порожні документи не лишаються. Новий документ (?new=1), у якому нічого не змінили,
+  // видаляється при Cancel, при Save без змісту і коли людина закриває вкладку чи йде зі сторінки.
+  const isNew = param('new') === '1';
+  let touched = false;
+  let token = null;
+  const blankNow = () => isNew && !touched && CRM.isBlankDoc(doc) && !all.some((d) => d.parent_id === id);
+  const warn = (e) => { if (blankNow()) return; e.preventDefault(); e.returnValue = ''; };
+  titleEl?.addEventListener('input', () => { touched = true; });
+  iconEl?.addEventListener('input', () => { touched = true; });
+  // keepalive-запит доходить навіть після закриття вкладки; RLS пропускає лише автора приватного або PM/admin
+  window.addEventListener('pagehide', () => {
+    if (!editor || !blankNow() || !token) return;
+    const cfg = window.CRM_CONFIG;
+    try {
+      fetch(`${cfg.url}/rest/v1/docs?id=eq.${encodeURIComponent(id)}`, {
+        method: 'DELETE', keepalive: true,
+        headers: { apikey: cfg.anonKey, Authorization: `Bearer ${token}` },
+      });
+    } catch (e) {}
+  });
+  async function discardBlank() {
+    window.removeEventListener('beforeunload', warn);
+    const { error } = await sb.from('docs').delete().eq('id', id);
+    if (error) return CRM.fail(error);
+    toast('Empty document discarded');
+    location.replace(doc.parent_id ? `/doc?id=${doc.parent_id}` : '/docs');
+  }
 
   async function startEdit() {
     try {
@@ -565,7 +591,9 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
         },
       },
       i18n: { messages: { ui: { blockTunes: { toggler: { 'Click to tune': 'Settings' } }, toolbar: { toolbox: { Add: 'Add' } } } } },
+      onChange: () => { touched = true; },
     });
+    if (isNew) sb.auth.getSession().then(({ data }) => { token = data?.session?.access_token || null; });
     window.addEventListener('beforeunload', warn);
   }
 
@@ -581,7 +609,10 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
   }
 
   action('doc-edit', startEdit);
-  action('doc-cancel', () => { if (confirm('Discard changes?')) stopEdit(); });
+  action('doc-cancel', () => {
+    if (blankNow()) return discardBlank();
+    if (confirm('Discard changes?')) stopEdit();
+  });
 
   action('doc-save', async () => {
     if (!editor) return;
@@ -590,6 +621,8 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
     out.blocks.forEach((b) => { if (b.type === 'image' && b.data.file?.path) delete b.data.file.url; });
     const title = titleEl.textContent.trim().slice(0, 200) || 'Untitled';
     const icon = firstEmoji(iconEl?.textContent); // без емодзі — без іконки, як у Notion
+    // v0.32: новий документ без назви й тексту не зберігаємо — прибираємо
+    if (isNew && !icon && CRM.isBlankDoc({ title, content: out }) && !all.some((d) => d.parent_id === id)) return discardBlank();
     const { data, error } = await sb.from('docs').update({ title, icon, content: out }).eq('id', id)
       .select('*, editor:profiles!docs_updated_by_fkey(full_name, email)').single();
     if (error) return CRM.fail(error);
