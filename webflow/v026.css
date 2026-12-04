@@ -1,0 +1,55 @@
+  /* 21. v0.26 правки Ксенії: без «Погодження», цін і дзвіночка; бургер (меню до іконок), кольорові іконки, плавні переходи */
+  /* прибране з інтерфейсу */
+  [data-action="toggle:notifications"], [data-notif-panel],
+  .pulse_stat:has([data-pulse-count="reviews"]),
+  [data-element="access"] [data-tabs="access"], [data-subs-total],
+  [data-form="access-item"] .form_field:has([name="price"]),
+  [data-form="access-item"] .form_field:has([name="currency"]),
+  [data-form="access-item"] .form_field:has([name="period"]),
+  [data-form="access-item"] .form_field:has(select[name="kind"]) { display: none !important; }
+  @media (min-width: 768px) { .pulse_stats { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)) !important; } }
+
+  /* кольорові іконки меню */
+  .app_nav-link > svg { color: var(--nav-ic, currentColor); flex: none; }
+  .app_nav-link[href="/app"] { --nav-ic: #fe6f61; }
+  .app_nav-link[href="/my-work"] { --nav-ic: #f59e0b; }
+  .app_nav-link[href="/onboarding"] { --nav-ic: #e3b44b; }
+  .app_nav-link[href="/projects"] { --nav-ic: #5b9df0; }
+  .app_nav-link[href="/feedback"] { --nav-ic: #f0807a; }
+  .app_nav-link[href="/docs"] { --nav-ic: #4fb980; }
+  .app_nav-link[href="/snippets"] { --nav-ic: #a78bfa; }
+  .app_nav-link[href="/references"] { --nav-ic: #ec6fae; }
+  .app_nav-link[href="/fonts"] { --nav-ic: #d9a23a; }
+  .app_nav-link[href="/showcase"] { --nav-ic: #38b2e0; }
+  .app_nav-link[href="/cases"] { --nav-ic: #fb8a3c; }
+  .app_nav-link[href="/leave"] { --nav-ic: #34c38f; }
+  .app_nav-link[href="/access"] { --nav-ic: #e0a82e; }
+  .app_nav-link[href="/admin"] { --nav-ic: #8b98ad; }
+
+  /* бургер: меню згортається до іконок (html.crm-nav-mini); на телефоні — старий ☰ */
+  .app_mini-toggle { margin-right: 0.5rem; flex: none; }
+  .app_topbar > .app_breadcrumbs { margin-right: auto; min-width: 0; }
+  @media (max-width: 767px) { .app_mini-toggle { display: none !important; } }
+  @media (min-width: 768px) {
+    .app_layout { transition: grid-template-columns .2s ease; }
+    html.crm-nav-mini .app_layout { grid-template-columns: 4.25rem minmax(0, 1fr); }
+    html.crm-nav-mini .app_sidebar { padding-left: 0.5rem; padding-right: 0.5rem; }
+    html.crm-nav-mini .app_brand { width: 1.6ch; overflow: hidden; white-space: nowrap; padding-left: 0.625rem; padding-right: 0; }
+    html.crm-nav-mini .app_search { justify-content: center; padding-left: 0; padding-right: 0; }
+    html.crm-nav-mini .app_search-label, html.crm-nav-mini .app_search .kbd,
+    html.crm-nav-mini .app_nav-link > span, html.crm-nav-mini .app_nav-group,
+    html.crm-nav-mini .app_user > :not(.app_user-link), html.crm-nav-mini .app_user-link > :not([data-crm-avatar]) { display: none !important; }
+    html.crm-nav-mini .app_nav-link { justify-content: center; padding-left: 0; padding-right: 0; }
+    html.crm-nav-mini .app_nav [data-nav][hidden] { display: flex !important; }
+    html.crm-nav-mini .app_user { justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) { .app_layout { transition: none; } }
+
+  /* плавні переходи: контент сторінки зʼявляється, коли ядро перевірило доступ; згасає перед переходом; таби — м'яка поява */
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes crm-page-in { from { opacity: 0; transform: translateY(6px); } }
+    @keyframes crm-fade-in { from { opacity: 0; } }
+    html:not(.crm-loading) .app_main { animation: crm-page-in .32s cubic-bezier(.2, .7, .2, 1) backwards; }
+    html.crm-leaving .app_main { opacity: 0; transform: translateY(-4px); transition: opacity .14s ease, transform .14s ease; }
+    [data-tab-panel]:not([hidden]) { animation: crm-fade-in .2s ease backwards; }
+  }

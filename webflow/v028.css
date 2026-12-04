@@ -1,0 +1,17 @@
+  /* 23. v0.28 «Кейси» (Showcase · Cases), логотипи в Доступах, «Моя папка» з приватними документами */
+  .card_header > .access_logo { flex: none; width: 2.5rem; height: 2.5rem; margin-right: 0.75rem; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 0.625rem; background: var(--background--subtle, #f4f4f4); box-shadow: inset 0 0 0 1px var(--border--default, #e2e2e2); color: var(--text--secondary, #797979); font-size: 1rem; font-weight: 500; }
+  .access_logo > img { width: 1.5rem; height: 1.5rem; object-fit: contain; display: block; }
+  .card_header:has(> .access_logo) { justify-content: flex-start; }
+  .card_header:has(> .access_logo) > .mood_meta { flex: 1 1 auto; min-width: 0; }
+  .docs_private { display: flex; flex-direction: column; margin-bottom: 1.5rem; }
+  .docs_private .card_header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; margin-bottom: 0.75rem; }
+  .docs_private .card_header .list_meta { margin-top: 0.25rem; }
+  .docs_private .card_header .button.is-text { background-color: var(--background--hover, #ececec); color: var(--text--primary, #1f1f1f); padding-left: 0.75rem; padding-right: 0.75rem; flex: none; }
+  .docs_private .card_header .button.is-text:hover { background-color: var(--border--default, #e2e2e2); }
+  .docs_private-list .list_row { gap: 1rem; min-height: 3rem; color: inherit; text-decoration: none; }
+  .docs_private-list .list_row > .list_title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .docs_private-list .list_row > .list_meta { flex: none; }
+  .docs_private-list a.list_row:hover .list_title { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .docs_private-empty { padding: 0.5rem 0; }
+  /* кнопки редагування документа: модуль прибирає зайві; поки він не відпрацював — не блимають */
+  [data-element="doc"]:not([data-can-edit]) [data-action="doc-edit"] { visibility: hidden; }
