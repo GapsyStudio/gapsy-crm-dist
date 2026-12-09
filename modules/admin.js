@@ -270,8 +270,17 @@ CRM.module('admin', (root, { sb, user, render, onSubmit, modal, toast, badge, ac
   hh.append(tools);
   const hl = mk('div', 'list');
   health.append(hh, hl);
-  const firstSection = root.querySelector('.page_header');
-  if (firstSection) firstSection.after(health); else root.prepend(health);
+  // v0.32.1 (пін): блок Agency settings — вниз сторінки; кнопку «Invite to the CRM» — у блок All users (Export лишається тут)
+  const firstModal = root.querySelector('.modal_wrapper');
+  if (firstModal) root.insertBefore(health, firstModal); else root.appendChild(health);
+  const usersTitle = root.querySelector('[data-list="users"]')?.closest('section')?.querySelector('.section_title');
+  if (usersTitle) {
+    usersTitle.style.display = 'flex';
+    usersTitle.style.alignItems = 'center';
+    usersTitle.style.gap = '12px';
+    inv.style.marginLeft = 'auto';
+    usersTitle.appendChild(inv);
+  }
 
   async function loadHealth() {
     const count = async (t, f = (q) => q) => { const r = await f(sb.from(t).select('id', { count: 'exact', head: true })); return r.error ? null : r.count; };

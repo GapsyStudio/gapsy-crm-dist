@@ -1,5 +1,5 @@
 /* =====================================================================
- * Gapsy CRM · crm-core.js v0.32.0
+ * Gapsy CRM · crm-core.js v0.32.1
  * Репо: GapsyStudio/gapsy-crm (приватне, вихідний код) → роздається з публічного GapsyStudio/gapsy-crm-dist через jsDelivr (файли в корені, модулі в modules/).
  * Конфіг: window.CRM_CONFIG у Site Settings → Head (там же CSS станів і теми).
  *
@@ -1108,7 +1108,8 @@
   // v0.26 БУРГЕР: на десктопі меню згортається до іконок (html.crm-nav-mini, памʼятаємо в localStorage 'crm-nav-mini').
   // Клас ставить ще інлайн-скрипт у Head (без стрибка); на телефоні лишається старий ☰ (toggle-nav).
   // ===================================================================
-  const BURGER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
+  // v0.32.1: стрілка-шеврон замість ☰ для згортання меню (пін «лучше тогда стрелочку»); напрям перемикає syncMini
+  const BURGER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transition:transform .18s ease"><path d="M15 6l-6 6l6 6"/></svg>';
   function addMiniToggle() {
     const bar = $('.app_topbar');
     if (!bar || !$('.app_sidebar') || $('[data-action="toggle-mini"]')) return;
@@ -1127,6 +1128,7 @@
       b.setAttribute('aria-pressed', String(on));
       b.setAttribute('aria-label', on ? 'Expand menu' : 'Collapse menu');
       b.title = on ? 'Expand menu' : 'Collapse menu';
+      const svg = b.querySelector('svg'); if (svg) svg.style.transform = on ? 'rotate(180deg)' : ''; // v0.32.1: шеврон вправо, коли меню згорнуте
     });
   }
   function toggleMini() {

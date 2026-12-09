@@ -74,14 +74,11 @@ CRM.module('feedback-item', async (root, { sb, user, render, onSubmit, modal, to
       if (d) badge(du, 'x', { x: [d.text, d.combo] });
     }
   }
-  const meta = $('[data-form="feedback-meta"]');
-  if (meta) {
-    await CRM.fillSelects(meta);
-    if (meta.elements.priority) meta.elements.priority.value = f.priority || 'normal';
-    if (meta.elements.due_date) meta.elements.due_date.value = f.due_date || '';
-    // зберігаємо одразу при зміні поля; кнопка не потрібна
-    meta.addEventListener('change', () => meta.requestSubmit());
-  }
+  // v0.32.1: пріоритет і дедлайн ведемо в ClickUp — прибираємо форму й бейджі з правки (пін «эта инфа есть в кликапе»)
+  $('[data-form="feedback-meta"]')?.remove();
+  $('[data-item-badge="priority"]')?.remove();
+  $('[data-item-badge="due"]')?.remove();
+  const meta = null;
   onSubmit('feedback-meta', async (d) => {
     const patch = { priority: d.priority || 'normal', due_date: d.due_date || null };
     if (patch.priority === f.priority && patch.due_date === (f.due_date || null)) return;

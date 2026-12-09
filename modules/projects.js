@@ -39,7 +39,8 @@ CRM.module('projects', (root, { sb, render, onSubmit, modal, toast, badge, can, 
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   function draw() {
     if (!listEl) return;
-    const rows = all.filter((p) => p.status === tab);
+    // v0.32.1: таб Paused прибрано — paused-проєкти показуємо в Active, щоб не зникали (пін «этот тег не требуется»)
+    const rows = all.filter((p) => (tab === 'active' ? (p.status === 'active' || p.status === 'paused') : p.status === tab));
     listEl.querySelectorAll(':scope > .po_group, :scope > .po_empty').forEach((n) => n.remove());
     listEl.dataset.state = 'ready';
     if (!rows.length) {
@@ -54,17 +55,11 @@ CRM.module('projects', (root, { sb, render, onSubmit, modal, toast, badge, can, 
       const head = h('div', 'po_head');
       const title = h('a', 'po_title', p.name);
       title.href = `/project?id=${p.id}`;
-      const st = h('span', 'badge');
-      badge(st, p.status, STATUS);
       head.append(title);
       if (p.client) head.append(h('span', 'list_meta', p.client));
-      head.append(st);
+      // v0.32.1: бейдж статусу прибрано з шапки картки (пін «теги я бы тоже убрала»)
       const acts = h('div', 'po_actions');
-      if (!can('sales')) {
-        const add = h('a', 'button is-text is-small', '+ Feedback');
-        add.href = `/feedback?project=${p.id}&new=1`;
-        acts.append(add);
-      }
+      // v0.32.1: кнопку «+ Feedback» прибрано — правку створюють зі сторінки проєкту (пін «тут не нужна кнопка»)
       if (can('admin,pm')) {
         const ed = h('button', 'button is-text is-small', 'Edit');
         ed.type = 'button';
@@ -152,6 +147,7 @@ CRM.module('projects', (root, { sb, render, onSubmit, modal, toast, badge, can, 
   const h1 = root.querySelector('h1'); if (h1) h1.textContent = 'Projects overview';
   const sub = root.querySelector('.page_header .text-color-secondary'); if (sub) sub.textContent = 'Projects and their open feedback. Completed projects are in History.';
   root.querySelectorAll('[data-tabs="status"] [data-tab="all"]').forEach((t) => t.remove());
+  root.querySelectorAll('[data-tabs="status"] [data-tab="paused"]').forEach((t) => t.remove()); // v0.32.1: таб Paused прибрано
   root.querySelectorAll('[data-tabs="status"] [data-tab="done"]').forEach((t) => { const l = t.querySelector('span:not([data-count])') || t; if (!t.querySelector('[data-count]')) t.textContent = 'History'; else l.textContent = 'History'; });
   load();
 });
