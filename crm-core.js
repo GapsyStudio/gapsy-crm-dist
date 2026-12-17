@@ -1,5 +1,5 @@
 /* =====================================================================
- * Gapsy CRM · crm-core.js v0.36.0
+ * Gapsy CRM · crm-core.js v0.36.1
  * Репо: GapsyStudio/gapsy-crm (приватне, вихідний код) → роздається з публічного GapsyStudio/gapsy-crm-dist через jsDelivr (файли в корені, модулі в modules/).
  * Конфіг: window.CRM_CONFIG у Site Settings → Head (там же CSS станів і теми).
  *
@@ -532,10 +532,17 @@
       e.preventDefault();
       e.stopPropagation(); // щоб не закривало мобільне меню (обробник на .app_user a)
       if (!menu.hidden) return close();
+      menu.hidden = false; // показуємо, щоб заміряти розмір
       const r = link.getBoundingClientRect();
-      menu.style.left = `${Math.round(r.left)}px`;
-      menu.style.bottom = `${Math.round(window.innerHeight - r.top + 6)}px`;
-      menu.hidden = false;
+      const mw = menu.offsetWidth, mh = menu.offsetHeight, pad = 8;
+      // над блоком; не влазить угору — під блоком; тримаємо в межах екрана (мобільний overlay теж)
+      const left = Math.min(Math.max(r.left, pad), window.innerWidth - mw - pad);
+      let top = r.top - 6 - mh;           // над блоком
+      if (top < pad) top = r.bottom + 6;  // не влазить угорі — під блоком
+      top = Math.max(pad, Math.min(top, window.innerHeight - mh - pad)); // завжди в межах екрана
+      menu.style.left = `${Math.round(left)}px`;
+      menu.style.top = `${Math.round(top)}px`;
+      menu.style.bottom = 'auto';
       link.setAttribute('aria-expanded', 'true');
       setTimeout(() => {
         document.addEventListener('click', onDoc, true);
