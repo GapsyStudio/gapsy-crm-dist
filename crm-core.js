@@ -1,5 +1,5 @@
 /* =====================================================================
- * Gapsy CRM · crm-core.js v0.32.1
+ * Gapsy CRM · crm-core.js v0.33.0
  * Репо: GapsyStudio/gapsy-crm (приватне, вихідний код) → роздається з публічного GapsyStudio/gapsy-crm-dist через jsDelivr (файли в корені, модулі в modules/).
  * Конфіг: window.CRM_CONFIG у Site Settings → Head (там же CSS станів і теми).
  *
@@ -634,6 +634,13 @@
       const links = [];
       for (let n = g.nextElementSibling; n && !n.classList.contains('app_nav-group'); n = n.nextElementSibling) if (n.matches('[data-nav]')) links.push(n);
       if (!links.length) { g.hidden = true; return; }
+      // v0.33 (пін Ксенії): стрілки-згортання лише для груп із 3+ пунктами
+      if (links.length < 3) {
+        if (links.length <= 1) { g.hidden = true; return; } // 1 пункт — ховаємо заголовок, лишаємо сам пункт
+        g.classList.remove('is-collapsible'); // 2 пункти — статичний заголовок без стрілки
+        links.forEach((l) => { l.hidden = false; });
+        return;
+      }
       const name = g.textContent.trim();
       const active = links.some(onPath);
       const closed = !active && (saved ? saved.includes(name) : i > 0);

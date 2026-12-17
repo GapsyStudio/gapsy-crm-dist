@@ -19,6 +19,7 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
     const actions = root.querySelector('.page_header .page_actions');
     if (actions) actions.prepend(a); else root.querySelector('.page_header')?.append(a);
   }
+  root.querySelector('.page_header h1, h1')?.replaceChildren('Our work'); // v0.33 (пін Ксенії): «Showcase» → «Our work»
   const isManager = can('admin'); // v0.28: додає й редагує Showcase лише admin; інші пропонують
   const STATUS = { proposed: ['Under review', 'is-yellow'], rejected: ['Declined', 'is-red'] };
   let proposing = false; // модалка відкрита як «Запропонувати»

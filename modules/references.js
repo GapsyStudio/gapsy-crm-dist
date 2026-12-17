@@ -48,6 +48,14 @@ CRM.module('references', async (root, { sb, user, render, onSubmit, modal, toast
         });
       }
       el.querySelector('[data-action="ref-delete"]')?.toggleAttribute('hidden', !(r.created_by === user.id || can('pm,admin')));
+      // v0.33 (пін Ксенії): уся картка клікабельна — відкриває сайт (окрім кліків по тегах/діях/посиланнях)
+      if (!el.matches('a')) {
+        el.style.cursor = 'pointer';
+        el.addEventListener('click', (e) => {
+          if (e.target.closest('a, button, [data-action], [data-tags]')) return;
+          const u = safeUrl(r.url); if (u) window.open(u, '_blank', 'noopener');
+        });
+      }
     });
     // теги-фільтри
     const counts = {};

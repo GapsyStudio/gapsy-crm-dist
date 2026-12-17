@@ -382,10 +382,12 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
   // =================================================================
   // ЗАКРІПИТИ (на Головній)
   // =================================================================
-  action('pin', async () => {
+  action('pin', async (el) => {
     const { error } = await sb.from('pins').insert({ title: doc.title, url: `/doc?id=${id}` });
     if (error) return CRM.fail(error);
     toast('Pinned on Home');
+    // v0.33 (пін Ксенії): кнопка відображає стан «закріплено»
+    if (el) { el.classList.add('is-active'); el.setAttribute('aria-pressed', 'true'); el.setAttribute('disabled', ''); }
   });
 
   if (!canEdit) return;

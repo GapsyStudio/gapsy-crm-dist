@@ -43,7 +43,7 @@ CRM.module('dashboard', (root, { sb, user, render, onSubmit, modal, toast, badge
 
   // ---------- конструктор карток (ті самі класи, що в Designer) ----------
   const h = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text != null) el.textContent = text; return el; };
-  function card(key, title, { link, linkText = 'All', empty = 'Empty', row = 'a', fields = ['title', 'meta'] } = {}) {
+  function card(key, title, { link, linkText = 'View all', empty = 'Empty', row = 'a', fields = ['title', 'meta'] } = {}) {
     const box = h('section', 'card');
     box.dataset.home = key;
     const head = h('div', 'card_header');

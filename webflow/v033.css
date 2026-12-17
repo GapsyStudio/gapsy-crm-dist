@@ -1,0 +1,33 @@
+/* 26. v0.33 Полиш із рев'ю Ксенії: монохромні іконки меню, м'якші девайдери, однакові порожні стани,
+   білі картки в «Кейсах», спокійніша позначка «найкращого» в Showcase, плейсхолдер пошуку в Базі знань.
+   Підключається з Head окремим <link> (Head близько до ліміту 50 000). */
+
+/* — Меню: іконки монохромні; активний пункт і його іконка — в колір (пін «іконки монохромні, активне в колір») */
+.app_nav-link > svg { color: var(--text--secondary, #797979); }
+.app_nav-link:hover > svg { color: var(--text--primary, #1f1f1f); }
+.app_nav-link.is-active > svg { color: var(--nav-ic, var(--brand--coral, #fe6f61)); }
+.app_nav-link.is-active { color: var(--text--primary, #1f1f1f); }
+
+/* — М'якші девайдери всередині карток: рамка картки + роздільник рядків читались як шум (пін «менш чіткі девайдери») */
+.card .list > .list_row,
+.po_row,
+.po_rows > .po_row,
+.docs_private-list .list_row,
+.pm_row:not(.is-head) { border-top-color: color-mix(in srgb, var(--border--default, #e2e2e2) 50%, transparent); }
+
+/* — Однакові порожні стани на Головній: у «Закріпленому» був сірий фон, решта прозорі (пін «порожні стани однакові») */
+[data-element="dashboard"] .empty_state { background-color: transparent; }
+
+/* — «Кейси»: картки білі, як у Showcase (пін «картки тут сірі, а в Showcase білі») */
+[data-element="cases"] .cases_card { background-color: var(--background--primary, #fff); }
+
+/* — Showcase: позначка «найкращого» була кораловою рамкою — читалась як помилка. Робимо спокійне золоте кільце (пін «червона рамка виглядає як помилка») */
+.showcase_card.is-best {
+  border-color: var(--tag--yellow-text, #c69026);
+  box-shadow: inset 0 0 0 1px var(--tag--yellow-text, #c69026);
+}
+
+/* — База знань: плейсхолдер пошуку обрізався (вузьке поле). Даємо полю тягнутись (пін «обрізаний плейсхолдер») */
+[data-element="docs"] .filters > .w-form,
+[data-element="docs"] .w-form:has(input[type="search"]) { flex: 1 1 20rem; min-width: 0; }
+[data-element="docs"] input[type="search"] { width: 100%; min-width: 14rem; }
