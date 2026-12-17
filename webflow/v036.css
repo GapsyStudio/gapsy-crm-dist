@@ -1,0 +1,21 @@
+/* 29. v0.36 /app — оболонка: згортання сайдбару живе в сайдбарі (не в топбарі), у блоці користувача
+   ім'я замість обрізаного email, вихід — у меню по кліку на аватар. Онбординг зникає з меню після проходження (JS).
+   Підключається з Head окремим <link> (Head близько до ліміту 50 000). */
+
+/* — Міні-тогл тепер у сайдбарі: розгорнуто — вгорі-праворуч, згорнуто — по центру — */
+.app_sidebar > .app_mini-toggle { align-self: flex-end; margin: -0.25rem -0.25rem 0.25rem 0; flex: none; }
+html.crm-nav-mini .app_sidebar > .app_mini-toggle { align-self: center; margin: 0 0 0.5rem; }
+@media (max-width: 767px) { .app_sidebar > .app_mini-toggle { display: none !important; } }
+
+/* — Ім'я користувача: основний текст (пін «просто ім'я + шрифт як основний»), з трикрапкою — */
+.app_user-name { font-weight: 500; font-size: 0.875rem; letter-spacing: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* — Блок користувача клікабельний, показує, що відкриває меню — */
+.app_user-link { cursor: pointer; }
+.app_user-link[aria-expanded="true"] { background-color: var(--background--hover, #ececec); border-radius: 0.5rem; }
+
+/* — Меню аккаунта: fixed-поповер (не обрізається вузьким сайдбаром) — */
+.app_user-menu { position: fixed; z-index: 1200; display: flex; flex-direction: column; min-width: 13rem; padding: 0.375rem; border: 1px solid var(--border--default, #e2e2e2); border-radius: 0.5rem; background: var(--background--primary, #fff); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.16); }
+.app_user-menu[hidden] { display: none; }
+.app_user-menu-item { display: flex; align-items: center; min-height: 2.25rem; padding: 0 0.5rem; border-radius: 0.375rem; color: var(--text--primary, #1f1f1f); text-decoration: none; font-size: 0.875rem; }
+.app_user-menu-item:hover, .app_user-menu-item:focus-visible { background: var(--background--subtle, #f4f4f4); }

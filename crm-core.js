@@ -1,5 +1,5 @@
 /* =====================================================================
- * Gapsy CRM · crm-core.js v0.35.0
+ * Gapsy CRM · crm-core.js v0.36.0
  * Репо: GapsyStudio/gapsy-crm (приватне, вихідний код) → роздається з публічного GapsyStudio/gapsy-crm-dist через jsDelivr (файли в корені, модулі в modules/).
  * Конфіг: window.CRM_CONFIG у Site Settings → Head (там же CSS станів і теми).
  *
@@ -487,6 +487,64 @@
     });
   };
 
+  // v0.36 (пін): у блоці користувача показуємо ім'я замість обрізаного email; вихід ховаємо в меню,
+  // що відкривається по кліку на аватар (Profile + Log out). Меню — fixed у body, щоб не обрізалось вузьким сайдбаром.
+  function enhanceUser() {
+    const nameEl = $('.app_user-name[data-crm-user]');
+    if (nameEl && nameEl.dataset.crmUser === 'email') {
+      nameEl.dataset.crmUser = 'full_name';
+      nameEl.dataset.crmFallback = CRM.user?.email || nameEl.textContent; // нема імені — лишаємо email
+    }
+    const link = $('.app_user-link');
+    if (!link || link.dataset.menuReady) return;
+    link.dataset.menuReady = '1';
+    link.href = '#';
+    link.setAttribute('role', 'button');
+    link.setAttribute('aria-haspopup', 'true');
+    link.setAttribute('aria-expanded', 'false');
+    const oldLogout = $('.app_logout[data-element="auth-logout"]');
+    if (oldLogout) oldLogout.hidden = true; // стару кнопку ховаємо — обробник виходу спрацює на пункт меню
+
+    const menu = document.createElement('div');
+    menu.className = 'app_user-menu';
+    menu.hidden = true;
+    const item = (label, attrs) => {
+      const el = document.createElement('a');
+      el.className = 'app_user-menu-item';
+      el.textContent = label;
+      Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v));
+      menu.append(el);
+    };
+    item('Profile', { href: '/profile' });
+    item('Log out', { href: '#', 'data-element': 'auth-logout' }); // ловить глобальний обробник виходу
+    document.body.append(menu);
+
+    const close = () => {
+      menu.hidden = true;
+      link.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('click', onDoc, true);
+      document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('scroll', close, true);
+    };
+    const onDoc = (e) => { if (!menu.contains(e.target) && !link.contains(e.target)) close(); };
+    const onKey = (e) => { if (e.key === 'Escape') { close(); link.focus(); } };
+    link.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation(); // щоб не закривало мобільне меню (обробник на .app_user a)
+      if (!menu.hidden) return close();
+      const r = link.getBoundingClientRect();
+      menu.style.left = `${Math.round(r.left)}px`;
+      menu.style.bottom = `${Math.round(window.innerHeight - r.top + 6)}px`;
+      menu.hidden = false;
+      link.setAttribute('aria-expanded', 'true');
+      setTimeout(() => {
+        document.addEventListener('click', onDoc, true);
+        document.addEventListener('keydown', onKey, true);
+        window.addEventListener('scroll', close, true);
+      });
+    });
+  }
+
   // Webflow ставить у нові форми англійські заглушки («Submit», «Please wait...», «Example text»).
   // Замінюємо їх тут, щоб не правити кожну форму в Designer. Свої тексти з Designer не чіпаємо.
   const SUBMIT = { pin: 'Pin', project: 'Create project', 'feedback-new': 'Create feedback', comment: 'Send',
@@ -558,6 +616,7 @@
       $$('.app_nav [data-nav]:not([data-crm-role])').forEach((el) => el.remove());
       $$('.app_nav-group').forEach((g) => { g.hidden = true; });
     }
+    enhanceUser(); // v0.36: перемикає ім'я й будує меню до bindUser (той читає data-crm-user)
     CRM.bindUser();
     tidyNav();
     // активний пункт меню
@@ -623,8 +682,8 @@
       if (HIDDEN_PAGES.includes(href)) return a.remove();
       a.title = a.textContent.trim(); // підказка, коли меню згорнуте до іконок
       if (href === '/my-work' && !onPath(a)) a.remove();
-      if (href === '/onboarding' && CRM.role !== 'pending' && !onPath(a)
-          && CRM.profile?.created_at && Date.now() - new Date(CRM.profile.created_at) > 30 * 864e5) a.remove();
+      // v0.36 (пін): онбординг зникає з меню одразу після проходження (роль призначено), лишається лише поки сам на ньому
+      if (href === '/onboarding' && CRM.role !== 'pending' && !onPath(a)) a.remove();
     });
     if (CRM.role === 'pending') return;
     let saved = null;
@@ -1118,15 +1177,16 @@
   // v0.32.1: стрілка-шеврон замість ☰ для згортання меню (пін «лучше тогда стрелочку»); напрям перемикає syncMini
   const BURGER = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="transition:transform .18s ease"><path d="M15 6l-6 6l6 6"/></svg>';
   function addMiniToggle() {
-    const bar = $('.app_topbar');
-    if (!bar || !$('.app_sidebar') || $('[data-action="toggle-mini"]')) return;
+    // v0.36 (пін): згортання живе в самому сайдбарі (у топбарі читалось як кнопка «назад»)
+    const side = $('.app_sidebar');
+    if (!side || $('[data-action="toggle-mini"]')) return;
     const b = document.createElement('a');
     b.href = '#';
     b.className = 'icon_button app_mini-toggle';
     b.dataset.action = 'toggle-mini';
     b.setAttribute('role', 'button');
     b.innerHTML = BURGER;
-    bar.prepend(b);
+    side.prepend(b);
     syncMini();
   }
   function syncMini() {
