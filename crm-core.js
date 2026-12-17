@@ -1,5 +1,5 @@
 /* =====================================================================
- * Gapsy CRM · crm-core.js v0.34.0
+ * Gapsy CRM · crm-core.js v0.35.0
  * Репо: GapsyStudio/gapsy-crm (приватне, вихідний код) → роздається з публічного GapsyStudio/gapsy-crm-dist через jsDelivr (файли в корені, модулі в modules/).
  * Конфіг: window.CRM_CONFIG у Site Settings → Head (там же CSS станів і теми).
  *

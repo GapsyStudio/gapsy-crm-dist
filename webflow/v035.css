@@ -1,0 +1,48 @@
+/* 28. v0.35 /doc — інлайн-редактор як у Notion: автозбереження (без Edit/Save/Cancel),
+   клік-щоб-редагувати, статус-пігулка, назва й іконка редаговані на місці, дії в меню «...».
+   Підключається з Head окремим <link> (Head близько до ліміту 50 000). */
+
+/* — Назва й іконка документа редагуються на місці: підказка при наведенні, без рамки поля — */
+[data-doc="title"].is-editable,
+[data-doc="icon"].is-editable { cursor: text; border-radius: 0.375rem; transition: background-color .12s ease; outline: none; }
+[data-doc="title"].is-editable:hover,
+[data-doc="icon"].is-editable:hover { background-color: var(--background--subtle, #f4f4f4); }
+[data-doc="title"].is-editable:focus,
+[data-doc="icon"].is-editable:focus { background-color: var(--background--subtle, #f4f4f4); box-shadow: inset 0 0 0 1px var(--border--default, #e2e2e2); }
+[data-doc="icon"].is-editable { padding: 0 0.15em; margin: 0 -0.15em; }
+/* порожня назва підказує, що можна ввести */
+[data-doc="title"].is-editable:empty::before { content: 'Untitled'; color: var(--text--secondary, #797979); }
+
+/* — Контент: у режимі читання натяк, що клік відкриває редагування — */
+[data-doc-editor].is-clickable { cursor: text; }
+[data-doc-editor].is-clickable:empty::before,
+[data-doc-editor].is-clickable > p.text-color-secondary:only-child { color: var(--text--secondary, #797979); }
+
+/* — Статус автозбереження: тиха пігулка поряд із підписом «Updated by...» — */
+.doc_save { display: inline-flex; align-items: center; gap: 0.3rem; margin-left: 0.5rem; font-size: 0.75rem; line-height: 1.2; color: var(--text--secondary, #797979); vertical-align: middle; }
+.doc_save:empty { display: none; }
+.doc_save::before { content: ''; width: 0.4rem; height: 0.4rem; border-radius: 50%; background: currentColor; flex: none; }
+.doc_save.is-saving { color: var(--text--secondary, #797979); }
+.doc_save.is-saving::before { background: none; width: 0.7rem; height: 0.7rem; border: 1.5px solid currentColor; border-top-color: transparent; border-radius: 50%; animation: doc-spin .7s linear infinite; }
+.doc_save.is-saved { color: var(--tag--green-text, #3fa66b); }
+.doc_save.is-error { color: var(--status--error, #d6453d); }
+@keyframes doc-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .doc_save.is-saving::before { animation: none; } }
+
+/* — Меню «...» замість п'яти кнопок — */
+.doc_menu { position: relative; flex: none; }
+.doc_menu-btn { min-width: 2.25rem; }
+.doc_menu-btn > span { font-size: 1.1rem; line-height: 1; letter-spacing: 0.05em; }
+.doc_menu-pop { position: absolute; right: 0; top: calc(100% + 0.375rem); z-index: 30; display: flex; flex-direction: column; min-width: 12rem; padding: 0.375rem; border: 1px solid var(--border--default, #e2e2e2); border-radius: 0.5rem; background: var(--background--primary, #fff); box-shadow: 0 2px 4px rgba(0,0,0,.04), 0 12px 32px rgba(0,0,0,.12); }
+.doc_menu-pop[hidden] { display: none; }
+.doc_menu-item { min-height: 2.25rem; padding: 0 0.5rem; border: 0; border-radius: 0.375rem; background: transparent; color: var(--text--primary, #1f1f1f); font: inherit; font-size: 0.875rem; text-align: left; cursor: pointer; }
+.doc_menu-item:hover, .doc_menu-item:focus-visible { background: var(--background--subtle, #f4f4f4); }
+.doc_menu-item.is-danger { color: var(--status--error, #d6453d); }
+.doc_menu-item.is-danger:hover { background: color-mix(in srgb, var(--status--error, #d6453d) 12%, transparent); }
+
+/* — Прибираємо «рамку/коробку» навколо редактора: у режимі редагування контент сидить у сторінці,
+     як текст читання, а не окремим віджетом (пін «прибрати рамку тулбара») — */
+[data-doc-editor].is-editing { border: 0; padding: 0; background: transparent; box-shadow: none; }
+[data-doc-editor].is-editing .codex-editor__redactor { padding-bottom: 3rem !important; }
+[data-doc-editor].is-editing .ce-block__content,
+[data-doc-editor].is-editing .ce-toolbar__content { max-width: none; margin: 0; }

@@ -507,147 +507,145 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
     }
   }
 
+  // =================================================================
+  // v0.35 РЕДАГУВАННЯ ІНЛАЙН + АВТОЗБЕРЕЖЕННЯ (як у Notion):
+  //   немає режимів «перегляд/редагування» і кнопок Edit/Save/Cancel —
+  //   клік у контент вмикає редактор, зміни зберігаються самі, статус показує пігулка.
+  //   Структурні дії (Нова підсторінка, Видалити) згорнуті в меню «...».
+  // =================================================================
   let editor = null;
-  const setMode = (editing) => {
-    show(btn('doc-edit'), !editing);
-    ['doc-save', 'doc-cancel', 'doc-delete', 'doc-create-child'].forEach((a) => show(btn(a), editing));
-    titleEl.contentEditable = editing ? 'plaintext-only' : 'false';
-    if (iconEl) {
-      iconEl.contentEditable = editing ? 'plaintext-only' : 'false';
-      iconEl.title = editing ? 'Click and insert an emoji (Mac: Ctrl+Cmd+Space)' : '';
-      iconEl.classList.toggle('is-editing', editing);
-    }
-    titleEl.classList.toggle('is-editing', editing);
-    holder.classList.toggle('is-editing', editing);
-  };
-  setMode(false);
-  iconEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); iconEl.blur(); } });
-  iconEl?.addEventListener('blur', () => { if (iconEl.isContentEditable) iconEl.textContent = firstEmoji(iconEl.textContent) || ''; });
-  // v0.32: порожні документи не лишаються. Новий документ (?new=1), у якому нічого не змінили,
-  // видаляється при Cancel, при Save без змісту і коли людина закриває вкладку чи йде зі сторінки.
+  let editorReady = null;
+
+  // статус автозбереження — пігулка поряд із підписом
+  const metaEl = $('[data-doc="meta"]');
+  let saveEl = root.querySelector('[data-doc-save]');
+  if (!saveEl && metaEl) { saveEl = document.createElement('span'); saveEl.className = 'doc_save'; saveEl.dataset.docSave = ''; metaEl.after(saveEl); }
+  const SAVE_TXT = { saving: 'Saving...', saved: 'Saved', error: 'Couldn\u2019t save \u2014 retrying' };
+  const setSave = (s) => { if (saveEl) { saveEl.textContent = SAVE_TXT[s] || ''; saveEl.className = 'doc_save' + (s ? ' is-' + s : ''); } };
+
+  // назва й іконка редагуються завжди; контент — по кліку
+  titleEl.contentEditable = 'plaintext-only';
+  titleEl.classList.add('is-editable');
+  if (iconEl) { iconEl.contentEditable = 'plaintext-only'; iconEl.classList.add('is-editable'); iconEl.title = 'Emoji icon (Mac: Ctrl+Cmd+Space)'; }
+  holder.classList.add('is-clickable');
+  Object.assign(holder, { role: 'button', tabIndex: 0 });
+  holder.setAttribute('aria-label', 'Click to edit');
+
+  // v0.32: порожній новий документ (?new=1) не лишається — прибирається при закритті/без змін
   const isNew = param('new') === '1';
   let touched = false;
   let token = null;
+  let saving = false;
+  let dirty = false;
+  let saveTimer = null;
   const blankNow = () => isNew && !touched && CRM.isBlankDoc(doc) && !all.some((d) => d.parent_id === id);
-  const warn = (e) => { if (blankNow()) return; e.preventDefault(); e.returnValue = ''; };
-  titleEl?.addEventListener('input', () => { touched = true; });
-  iconEl?.addEventListener('input', () => { touched = true; });
-  // keepalive-запит доходить навіть після закриття вкладки; RLS пропускає лише автора приватного або PM/admin
-  window.addEventListener('pagehide', () => {
-    if (!editor || !blankNow() || !token) return;
-    const cfg = window.CRM_CONFIG;
-    try {
-      fetch(`${cfg.url}/rest/v1/docs?id=eq.${encodeURIComponent(id)}`, {
-        method: 'DELETE', keepalive: true,
-        headers: { apikey: cfg.anonKey, Authorization: `Bearer ${token}` },
-      });
-    } catch (e) {}
-  });
-  async function discardBlank() {
-    window.removeEventListener('beforeunload', warn);
-    const { error } = await sb.from('docs').delete().eq('id', id);
-    if (error) return CRM.fail(error);
-    toast('Empty document discarded');
-    location.replace(doc.parent_id ? `/doc?id=${doc.parent_id}` : '/docs');
+  const warn = (e) => { if (!dirty && !saving) return; e.preventDefault(); e.returnValue = ''; };
+
+  function schedule() { touched = true; dirty = true; setSave('saving'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 1000); }
+  async function saveNow() {
+    clearTimeout(saveTimer);
+    if (saving) { dirty = true; return; } // дочекаємось поточного і збережемо знову
+    const title = (titleEl.textContent || '').trim().slice(0, 200) || 'Untitled';
+    const icon = firstEmoji(iconEl?.textContent); // без емодзі — без іконки, як у Notion
+    let content = doc.content;
+    if (editor) {
+      try { await editor.isReady; content = await editor.save(); } catch { return; }
+      content.blocks.forEach((b) => { if (b.type === 'image' && b.data.file?.path) delete b.data.file.url; });
+    }
+    // новий документ без назви й змісту не зберігаємо — прибираємо
+    if (isNew && !icon && CRM.isBlankDoc({ title, content }) && !all.some((d) => d.parent_id === id)) { dirty = false; setSave(''); return; }
+    saving = true; dirty = false; setSave('saving');
+    const { data, error } = await sb.from('docs').update({ title, icon, content }).eq('id', id)
+      .select('*, editor:profiles!docs_updated_by_fkey(full_name, email)').single();
+    saving = false;
+    if (error) { dirty = true; setSave('error'); clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 4000); return; }
+    Object.assign(doc, data);
+    if (byId[id]) { byId[id].title = data.title; byId[id].icon = data.icon; }
+    drawTree(); drawChildren();
+    // шапку не перемальовуємо повністю (щоб не збити каретку в назві) — лише службове
+    document.title = `${doc.title} | Gapsy CRM`;
+    if (metaEl) metaEl.textContent = doc.editor ? `Updated by ${name(doc.editor)} \u00b7 ${date(doc.updated_at)}` : `Imported from Notion \u00b7 ${date(doc.updated_at)}`;
+    setSave('saved');
+    if (dirty) schedule();
+    else setTimeout(() => { if (!dirty && !saving) setSave(''); }, 2500);
   }
 
+  titleEl.addEventListener('input', schedule);
+  titleEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); startEdit().then(() => editor?.focus?.()); } });
+  iconEl?.addEventListener('input', schedule);
+  iconEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); iconEl.blur(); } });
+  iconEl?.addEventListener('blur', () => { const em = firstEmoji(iconEl.textContent) || ''; if (iconEl.textContent !== em) iconEl.textContent = em; });
+
+  // зберегти при переході зі сторінки / сховали вкладку
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && (dirty || saving)) saveNow(); });
+  window.addEventListener('pagehide', () => {
+    if (!blankNow() || !token) return; // keepalive-DELETE порожнього нового документа (RLS: автор/PM/admin)
+    const cfg = window.CRM_CONFIG;
+    try { fetch(`${cfg.url}/rest/v1/docs?id=eq.${encodeURIComponent(id)}`, { method: 'DELETE', keepalive: true, headers: { apikey: cfg.anonKey, Authorization: `Bearer ${token}` } }); } catch (e) {}
+  });
+  window.addEventListener('beforeunload', warn);
+
+  // контент редагується по кліку: один раз піднімаємо Editor.js на місці блоків
   async function startEdit() {
-    try {
-      await loadLibs();
-    } catch (err) { return CRM.fail(err); }
-    const blocks = structuredClone(doc.content?.blocks || []);
-    const urls = await signedUrls(storagePaths(blocks));
-    blocks.forEach((b) => { if (b.type === 'image' && b.data.file?.path) b.data.file.url = urls[b.data.file.path] || ''; });
-    holder.replaceChildren();
-    tocObserver?.disconnect();
-    if (tocWrap) tocWrap.hidden = true;
-    setMode(true);
-    editor = new window.EditorJS({
-      holder,
-      data: { blocks },
-      placeholder: 'Type or press Tab to add a block',
-      tools: {
-        header: { class: window.Header, inlineToolbar: true, config: { levels: [2, 3, 4], defaultLevel: 2 } },
-        list: { class: window.EditorjsList, inlineToolbar: true },
-        checklist: { class: window.Checklist, inlineToolbar: true },
-        quote: { class: window.Quote, inlineToolbar: true },
-        code: window.CodeTool,
-        delimiter: window.Delimiter,
-        table: { class: window.Table, inlineToolbar: true },
-        inlineCode: window.InlineCode,
-        underline: window.Underline,
-        color: TextColor, // v0.31: колір тексту й фону
-        attaches: AttachesKeep,
-        image: {
-          class: window.ImageTool,
-          config: {
-            uploader: {
-              async uploadByFile(file) {
-                const path = await upload(file, 'docs');
-                const signed = await signedUrls([path]);
-                return { success: 1, file: { url: signed[path], path } };
+    if (editorReady) return editorReady;
+    editorReady = (async () => {
+      try { await loadLibs(); } catch (err) { editorReady = null; return CRM.fail(err); }
+      const blocks = structuredClone(doc.content?.blocks || []);
+      const urls = await signedUrls(storagePaths(blocks));
+      blocks.forEach((b) => { if (b.type === 'image' && b.data.file?.path) b.data.file.url = urls[b.data.file.path] || ''; });
+      holder.replaceChildren();
+      tocObserver?.disconnect();
+      if (tocWrap) tocWrap.hidden = true;
+      holder.classList.remove('is-clickable');
+      holder.classList.add('is-editing');
+      ['role', 'tabindex', 'aria-label'].forEach((a) => holder.removeAttribute(a));
+      holder.removeEventListener('click', editOnClick);
+      editor = new window.EditorJS({
+        holder,
+        data: { blocks },
+        placeholder: 'Type or press Tab to add a block',
+        tools: {
+          header: { class: window.Header, inlineToolbar: true, config: { levels: [2, 3, 4], defaultLevel: 2 } },
+          list: { class: window.EditorjsList, inlineToolbar: true },
+          checklist: { class: window.Checklist, inlineToolbar: true },
+          quote: { class: window.Quote, inlineToolbar: true },
+          code: window.CodeTool,
+          delimiter: window.Delimiter,
+          table: { class: window.Table, inlineToolbar: true },
+          inlineCode: window.InlineCode,
+          underline: window.Underline,
+          color: TextColor, // v0.31: колір тексту й фону
+          attaches: AttachesKeep,
+          image: {
+            class: window.ImageTool,
+            config: {
+              uploader: {
+                async uploadByFile(file) {
+                  const path = await upload(file, 'docs');
+                  const signed = await signedUrls([path]);
+                  return { success: 1, file: { url: signed[path], path } };
+                },
+                async uploadByUrl(url) { return { success: 1, file: { url } }; },
               },
-              async uploadByUrl(url) { return { success: 1, file: { url } }; },
             },
           },
         },
-      },
-      i18n: { messages: { ui: { blockTunes: { toggler: { 'Click to tune': 'Settings' } }, toolbar: { toolbox: { Add: 'Add' } } } } },
-      onChange: () => { touched = true; },
-    });
-    if (isNew) sb.auth.getSession().then(({ data }) => { token = data?.session?.access_token || null; });
-    window.addEventListener('beforeunload', warn);
+        i18n: { messages: { ui: { blockTunes: { toggler: { 'Click to tune': 'Settings' } }, toolbar: { toolbox: { Add: 'Add' } } } } },
+        onChange: schedule,
+      });
+      try { await editor.isReady; } catch (e) {}
+      if (isNew) sb.auth.getSession().then(({ data }) => { token = data?.session?.access_token || null; });
+    })();
+    return editorReady;
   }
+  const editOnClick = (e) => { if (e.target.closest('a, button, [data-action]')) return; startEdit().then(() => editor?.focus?.()); };
+  holder.addEventListener('click', editOnClick);
+  holder.addEventListener('keydown', (e) => { if (!editor && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); startEdit().then(() => editor?.focus?.()); } });
 
-  async function stopEdit() {
-    window.removeEventListener('beforeunload', warn);
-    try { await editor?.isReady; editor?.destroy(); } catch {}
-    editor = null;
-    setMode(false);
-    titleEl.textContent = doc.title;
-    if (iconEl) iconEl.textContent = doc.icon || '';
-    await renderBlocks(doc.content?.blocks || []);
-    drawToc();
-  }
-
-  action('doc-edit', startEdit);
-  action('doc-cancel', () => {
-    if (blankNow()) return discardBlank();
-    if (confirm('Discard changes?')) stopEdit();
-  });
-
-  action('doc-save', async () => {
-    if (!editor) return;
-    const out = await editor.save();
-    // signed URL тимчасові: у базі лишаємо лише path
-    out.blocks.forEach((b) => { if (b.type === 'image' && b.data.file?.path) delete b.data.file.url; });
-    const title = titleEl.textContent.trim().slice(0, 200) || 'Untitled';
-    const icon = firstEmoji(iconEl?.textContent); // без емодзі — без іконки, як у Notion
-    // v0.32: новий документ без назви й тексту не зберігаємо — прибираємо
-    if (isNew && !icon && CRM.isBlankDoc({ title, content: out }) && !all.some((d) => d.parent_id === id)) return discardBlank();
-    const { data, error } = await sb.from('docs').update({ title, icon, content: out }).eq('id', id)
-      .select('*, editor:profiles!docs_updated_by_fkey(full_name, email)').single();
-    if (error) return CRM.fail(error);
-    Object.assign(doc, data);
-    byId[id].title = data.title;
-    byId[id].icon = data.icon;
-    drawTree();
-    drawHead();
-    drawChildren();
-    toast('Saved');
-    stopEdit();
-  });
-
-  action('doc-delete', async () => {
-    const kids = all.filter((d) => d.parent_id === id).length;
-    if (!confirm(kids ? `Delete the document along with its nested ones (${kids})?` : 'Delete the document?')) return;
-    const { error } = await sb.from('docs').delete().eq('id', id);
-    if (error) return CRM.fail(error);
-    window.removeEventListener('beforeunload', warn);
-    location.replace(doc.parent_id ? `/doc?id=${doc.parent_id}` : '/docs');
-  });
-
-  action('doc-create-child', async () => {
+  // =================================================================
+  // v0.35 Структурні дії — меню «...» замість п'яти кнопок (Edit/Save/Cancel прибрали автозбереження)
+  // =================================================================
+  async function createChild() {
     const { data, error } = await sb.from('docs')
       .insert({ title: 'New page', parent_id: id, sort: all.filter((d) => d.parent_id === id).length,
         ...(doc.is_private ? { is_private: true, owner_id: user.id } : {}) })
@@ -655,12 +653,62 @@ CRM.module('doc', async (root, { sb, user, render, action, toast, time, date, na
     if (error) return CRM.fail(error);
     window.removeEventListener('beforeunload', warn);
     location.href = `/doc?id=${data.id}&new=1`;
-  });
+  }
+  async function deleteDoc() {
+    const kids = all.filter((d) => d.parent_id === id).length;
+    if (!confirm(kids ? `Delete the document along with its nested ones (${kids})?` : 'Delete the document?')) return;
+    const { error } = await sb.from('docs').delete().eq('id', id);
+    if (error) return CRM.fail(error);
+    window.removeEventListener('beforeunload', warn);
+    location.replace(doc.parent_id ? `/doc?id=${doc.parent_id}` : '/docs');
+  }
 
-  // v0.31.1: новий документ відкривається одразу в редагуванні. Параметр саме «new», не «edit»:
-  // ?edit у адресі Webflow перехоплює і веде на webflow.com/login (вхід у старий Editor).
-  if (param('new') === '1') {
-    startEdit();
+  // прибираємо старі кнопки й ставимо одне меню поряд із ними
+  const actionsBar = (btn('doc-create-child') || btn('doc-delete') || btn('doc-edit') || btn('pin'))
+    ?.closest('.page_actions, .doc_actions, .card_header, .page_header') || titleEl.parentElement;
+  ['doc-edit', 'doc-save', 'doc-cancel', 'doc-create-child', 'doc-delete'].forEach((a) => btn(a)?.remove());
+  if (actionsBar) {
+    const menu = document.createElement('div');
+    menu.className = 'doc_menu';
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.className = 'button is-text is-small doc_menu-btn';
+    trigger.setAttribute('aria-haspopup', 'true');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.setAttribute('aria-label', 'Document actions');
+    trigger.innerHTML = '<span aria-hidden="true">\u22ef</span>';
+    const pop = document.createElement('div');
+    pop.className = 'doc_menu-pop';
+    pop.hidden = true;
+    const closeMenu = () => { pop.hidden = true; trigger.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', onDoc, true); document.removeEventListener('keydown', onKey, true); };
+    const onDoc = (e) => { if (!menu.contains(e.target)) closeMenu(); };
+    const onKey = (e) => { if (e.key === 'Escape') { closeMenu(); trigger.focus(); } };
+    const item = (label, fn, danger) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'doc_menu-item' + (danger ? ' is-danger' : '');
+      b.textContent = label;
+      b.addEventListener('click', () => { closeMenu(); fn(); });
+      pop.append(b);
+    };
+    item('Add sub-page', createChild);
+    item('Delete', deleteDoc, true);
+    trigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = pop.hidden;
+      pop.hidden = !open;
+      trigger.setAttribute('aria-expanded', String(open));
+      if (open) setTimeout(() => { document.addEventListener('click', onDoc, true); document.addEventListener('keydown', onKey, true); });
+      else closeMenu();
+    });
+    menu.append(trigger, pop);
+    actionsBar.append(menu);
+  }
+
+  // v0.31.1: новий документ одразу в редагуванні. Параметр саме «new», не «edit»:
+  // ?edit у адресі Webflow перехоплює і веде на webflow.com/login.
+  if (isNew) {
+    startEdit().then(() => editor?.focus?.());
     try { const u = new URL(location.href); u.searchParams.delete('new'); history.replaceState(null, '', u.pathname + u.search + u.hash); } catch (e) {}
   }
 });
