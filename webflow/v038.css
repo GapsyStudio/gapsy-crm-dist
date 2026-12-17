@@ -1,0 +1,31 @@
+/* Gapsy CRM · webflow/v038.css — v0.38.0
+   Showcase (/showcase): фільтр розкладено на дві підписані групи — «За форматом» / «За галуззю»
+   (пін Ксенії i34). Підписи вставляє showcase.js як .tab_group-label у ряд [data-tabs="category"]. */
+
+[data-tabs="category"] .tab_group-label {
+  flex: 0 0 auto;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  margin: 0 .25rem;
+  padding: 0;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, currentColor 52%, transparent);
+}
+
+/* тонкий вертикальний роздільник перед підписом групи (крім першої) */
+[data-tabs="category"] .tab_group-label::before {
+  content: "";
+  width: 1px;
+  height: 1.1rem;
+  margin-right: .75rem;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+[data-tabs="category"] .tab_group-label:first-of-type::before { display: none; }

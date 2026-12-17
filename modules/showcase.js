@@ -1,4 +1,4 @@
-/* Gapsy CRM · modules/showcase.js — Showcase (/showcase)
+/* Gapsy CRM · modules/showcase.js v0.38.0 — Showcase (/showcase)
  * Розмітка: [data-element="showcase"], таби data-tabs="category", списки showcase-best / showcase-all,
  * секція [data-showcase-best], форма data-form="showcase-item" з дропзоною data-dropzone="showcase-cover".
  * Додають і редагують PM/admin (RLS у Supabase).
@@ -9,7 +9,11 @@
  *   дії showcase-publish / showcase-reject — PM/admin, showcase-withdraw — автор). PM/admin бачать усі пропозиції, автор — свої.
  * v0.14: категорії з таблиці showcase_categories. Таби будуються з першого [data-tab="all"] (лише категорії з роботами);
  *   select name="category" у формі заповнюється з довідника. Модалка data-modal="showcase-cats" (кнопка open:showcase-cats, PM/admin):
- *   список data-list="showcase-cats" (поля label — бейдж, count; дії cat-rename, cat-color, cat-delete) і форма data-form="showcase-cat" (label). */
+ *   список data-list="showcase-cats" (поля label — бейдж, count; дії cat-rename, cat-color, cat-delete) і форма data-form="showcase-cat" (label).
+ * v0.38 (пін Ксенії i34): таби-фільтри розкладаємо на дві підписані групи — «За форматом» і «За галуззю» (раніше був плоский
+ *   змішаний ряд). Вісь береться з showcase_categories.kind (format|industry), а якщо колонки ще немає — зі статичної карти
+ *   KIND_FALLBACK за наявними слагами; невідомі слаги йдуть у групу «Інше». У модалці категорій (PM/admin) при наявній колонці
+ *   з'являється перемикач групи (data-action="cat-kind"). Клік-логіка табів і модель даних (одна категорія на роботу) без змін. */
 CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge, action, dropzone, upload, signedUrls, options, can, name }) => {
   // v0.20: Showcase — свіжі роботи; оформлені кейси для пропозицій — у «Кейсах» (Sales, PM, admin)
   // v0.28: перехід на «Кейси» — таби Showcase · Cases угорі (ядро); кнопку більше не додаємо
@@ -22,6 +26,18 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
   root.querySelector('.page_header h1, h1')?.replaceChildren('Our work'); // v0.33 (пін Ксенії): «Showcase» → «Our work»
   const isManager = can('admin'); // v0.28: додає й редагує Showcase лише admin; інші пропонують
   const STATUS = { proposed: ['Under review', 'is-yellow'], rejected: ['Declined', 'is-red'] };
+  // v0.38 (пін i34): дві осі фільтра — формат і галузь
+  const KIND_LABEL = { format: 'За форматом', industry: 'За галуззю', other: 'Інше' };
+  const KIND_ORDER = ['format', 'industry', 'other'];
+  const KIND_FALLBACK = {
+    site: 'format', figma: 'format', presentation: 'format', brand: 'format', mobile: 'format', illustration: 'format',
+    saas: 'industry', fintech: 'industry', ecommerce: 'industry', web3: 'industry', medical: 'industry', 'real-estate': 'industry',
+  };
+  let hasKindCol = false; // чи є колонка showcase_categories.kind
+  const kindOf = (c) => {
+    const k = hasKindCol && c.kind ? c.kind : KIND_FALLBACK[c.slug];
+    return KIND_LABEL[k] ? k : 'other';
+  };
   let proposing = false; // модалка відкрита як «Запропонувати»
   let proposals = [];
   // v0.14: категорії з таблиці showcase_categories (PM/admin керують у модалці «Категорії»)
@@ -33,7 +49,7 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
   const cover = dropzone(root.querySelector('[data-dropzone="showcase-cover"]'), { multiple: false });
 
   async function loadCats() {
-    const { data, error } = await sb.from('showcase_categories').select('slug, label, color, sort').order('sort').order('label');
+    const { data, error } = await sb.from('showcase_categories').select('slug, label, color, sort' + (hasKindCol ? ', kind' : '')).order('sort').order('label');
     if (error) return CRM.fail(error);
     cats = data || [];
     CAT = Object.fromEntries(cats.map((c) => [c.slug, [c.label, c.color || '']]));
@@ -54,11 +70,12 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
     if (!all) return;
     g.classList.add('is-scroll');
     g.querySelectorAll('[data-tab]').forEach((t) => { if (t !== all) t.remove(); });
+    g.querySelectorAll('.tab_group-label').forEach((n) => n.remove()); // v0.38: прибрати підписи груп
     const count = {};
     items.forEach((i) => { count[i.category] = (count[i.category] || 0) + 1; });
     const setCount = (t, n) => { const c = t.querySelector('[data-tab-count]'); if (c) { c.textContent = n; c.hidden = false; } };
     setCount(all, items.length);
-    cats.forEach((c) => {
+    const addTab = (c) => {
       const t = all.cloneNode(true);
       t.dataset.tab = c.slug;
       t.classList.remove('is-active', 'w--current');
@@ -68,6 +85,21 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
       label.textContent = c.label;
       setCount(t, count[c.slug] || 0);
       g.appendChild(t);
+    };
+    // v0.38 (пін i34): таби групуємо за віссю — формат / галузь / інше; підписи лише коли груп ≥2
+    const groups = {};
+    cats.forEach((c) => { const k = kindOf(c); (groups[k] = groups[k] || []).push(c); });
+    const present = KIND_ORDER.filter((k) => groups[k] && groups[k].length);
+    const showLabels = present.length > 1;
+    present.forEach((k) => {
+      if (showLabels) {
+        const lab = document.createElement('span');
+        lab.className = 'tab_group-label';
+        lab.setAttribute('aria-hidden', 'true');
+        lab.textContent = KIND_LABEL[k];
+        g.appendChild(lab);
+      }
+      groups[k].forEach(addTab); // порядок у групі — за sort (cats уже відсортовані)
     });
     if (!g.querySelector(`[data-tab="${CSS.escape(tab)}"]`)) tab = 'all';
     g.querySelectorAll('[data-tab]').forEach((t) => { const on = t.dataset.tab === tab; t.classList.toggle('is-active', on); t.setAttribute('aria-selected', on); });
@@ -101,6 +133,16 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
       el.dataset.id = c.slug;
       badge(el.querySelector('[data-field="label"]'), c.slug, CAT);
       el.querySelector('[data-action="cat-delete"]')?.toggleAttribute('hidden', cats.length < 2);
+      // v0.38: перемикач осі (формат/галузь) — лише коли є колонка kind
+      if (hasKindCol) {
+        let kb = el.querySelector('[data-action="cat-kind"]');
+        if (!kb) {
+          kb = document.createElement('button');
+          kb.type = 'button'; kb.className = 'button is-text is-small'; kb.dataset.action = 'cat-kind';
+          (el.querySelector('[data-action="cat-rename"]')?.parentNode || el).appendChild(kb);
+        }
+        kb.textContent = KIND_LABEL[kindOf(c)];
+      }
     });
   }
   const catOf = (el) => cats.find((c) => c.slug === el.closest('[data-id]')?.dataset.id);
@@ -126,6 +168,17 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
     const { error } = await sb.from('showcase_categories').update({ label: label.trim().slice(0, 40) }).eq('slug', c.slug);
     if (error) return CRM.fail(error);
     await loadCats(); drawTabs(); drawCats(); draw(); drawProposals();
+  });
+  // v0.38 (пін i34): перемкнути вісь категорії формат↔галузь (потребує колонки showcase_categories.kind)
+  action('cat-kind', async (el) => {
+    const c = catOf(el);
+    if (!c || !hasKindCol) return;
+    const order = ['format', 'industry'];
+    const cur = KIND_LABEL[c.kind] && c.kind !== 'other' ? c.kind : kindOf(c);
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    const { error } = await sb.from('showcase_categories').update({ kind: next }).eq('slug', c.slug);
+    if (error) return CRM.fail(error);
+    await loadCats(); drawTabs(); drawCats();
   });
   action('cat-color', async (el) => {
     const c = catOf(el);
@@ -313,6 +366,9 @@ CRM.module('showcase', async (root, { sb, render, onSubmit, modal, toast, badge,
   });
 
   root.addEventListener('crm:tab', (e) => { if (e.detail.group === 'category') { tab = e.detail.value; draw(); } });
+  // v0.38 (пін i34): одноразово перевіряємо, чи є колонка kind у showcase_categories
+  const kindProbe = await sb.from('showcase_categories').select('kind').limit(1);
+  hasKindCol = !kindProbe.error;
   await loadCats();
   await load();
   if (location.hash === '#proposed') root.querySelector('[data-showcase-proposed]')?.scrollIntoView({ block: 'start' });
